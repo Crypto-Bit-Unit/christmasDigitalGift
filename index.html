@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Winter Whispers</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎄</text></svg>" />
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-wrap">
+    <canvas id="scene-canvas"></canvas>
+  </div>
+  <div class="vignette"></div>
+
+  <!-- Projected 3D Checkpoint Labels -->
+  <div id="labels-layer"></div>
+
+  <!-- Top HUD -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-5 flex items-start justify-between gap-3 pointer-events-none">
+    <!-- Brand & Progress -->
+    <div class="glass-panel rounded-2xl px-4 py-2.5 sm:px-5 sm:py-3 pointer-events-auto flex flex-col gap-1.5">
+      <div class="flex items-center gap-2.5">
+        <span class="text-rose-400 text-lg leading-none">♥</span>
+        <h1 class="font-display text-sm sm:text-base font-bold tracking-wider text-amber-200">
+          WINTER WHISPERS
+        </h1>
+      </div>
+      <div class="flex items-center gap-3 text-xs sm:text-sm">
+        <span class="text-amber-100/80">Gifts Found:</span>
+        <span id="hud-count" class="font-bold text-rose-300">0 / 4</span>
+        <div class="flex gap-1" id="hud-hearts">
+          <span class="opacity-30">♥</span>
+          <span class="opacity-30">♥</span>
+          <span class="opacity-30">♥</span>
+          <span class="opacity-30">♥</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Action Controls -->
+    <div class="flex flex-wrap items-center justify-end gap-2 pointer-events-auto">
+      <button id="btn-open-letter" class="btn-holiday rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-amber-50 flex items-center gap-1.5 pulse-rose">
+        <span>✉</span>
+        <span id="open-letter-label">Open Letter</span>
+      </button>
+            <button id="btn-whats-new" type="button" class="glass-panel rounded-xl px-3 py-2.5 text-xs sm:text-sm font-medium text-amber-200 hover:border-amber-300/60 transition flex items-center gap-1.5" title="View Enchanted Features & Test Animations">
+        <span>✨</span>
+        <span>Effects</span>
+      </button>
+      <button id="btn-audio" class="glass-panel rounded-xl px-3 py-2.5 text-xs sm:text-sm font-medium text-amber-100 hover:border-amber-300/60 transition" title="Toggle Music Box Audio">
+        <span id="audio-icon">♪ Off</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Subtle Bottom Hint (Toggleable via Hamburger Icon) -->
+  <div class="fixed bottom-5 left-5 z-20 flex flex-col items-start gap-2">
+    <div id="controls-hint" class="hidden glass-panel rounded-2xl px-4 py-3 text-xs text-amber-100/90 flex-col gap-1.5 shadow-xl">
+      <span><strong class="text-amber-300">WASD / Arrows</strong> Move</span>
+      <span><strong class="text-amber-300">Drag</strong> Orbit Camera</span>
+      <span><strong class="text-amber-300">Click Ground</strong> Tap-to-Move</span>
+      <span><strong class="text-amber-300">E / Space</strong> Inspect</span>
+    </div>
+    <button id="btn-toggle-controls" type="button" class="glass-panel rounded-xl w-11 h-11 flex items-center justify-center text-amber-200 hover:border-amber-300/60 transition shadow-lg" aria-label="Toggle Controls Help" aria-expanded="false" aria-controls="controls-hint">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Mobile Directional Button Pad (D-Pad) -->
+  <div id="mobile-dpad" class="dpad-wrap grid grid-cols-3 gap-1.5" aria-label="Directional Move Buttons">
+    <div></div>
+    <button type="button" class="dpad-btn" data-dpad="up" aria-label="Move Forward">↑</button>
+    <div></div>
+    <button type="button" class="dpad-btn" data-dpad="left" aria-label="Move Left">←</button>
+    <button type="button" class="dpad-btn" data-dpad="down" aria-label="Move Backward">↓</button>
+    <button type="button" class="dpad-btn" data-dpad="right" aria-label="Move Right">→</button>
+  </div>
+
+  <!-- Nearby Interact Prompt -->
+  <div id="interact-toast" class="fixed bottom-28 md:bottom-16 left-1/2 -translate-x-1/2 z-20 hidden">
+    <button id="btn-interact" class="btn-gold rounded-full px-5 py-2.5 text-sm font-bold flex items-center gap-2 shadow-xl">
+      <span id="interact-label">Inspect Gift</span>
+      <span class="text-xs px-1.5 py-0.5 rounded bg-black/15">E</span>
+    </button>
+  </div>
+
+  <!-- Toast Feedback -->
+  <div id="status-toast" class="fixed top-24 left-1/2 -translate-x-1/2 z-40 hidden glass-panel rounded-full px-4 py-2 text-xs sm:text-sm text-amber-100"></div>
+
+  <!-- December 25 Date-Lock Gate -->
+  <div id="datelock-modal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-8 text-center relative overflow-hidden border-amber-300/40">
+      <div class="text-4xl mb-2">🔒🎄</div>
+      <p class="text-xs uppercase tracking-[0.25em] text-amber-300/90 mb-1">Sealed Until Christmas</p>
+      <h2 id="lock-title" class="font-display text-2xl sm:text-3xl font-bold text-amber-100 mb-2">
+        Opens Only on December 25
+      </h2>
+      <p id="lock-subtitle" class="font-letter italic text-amber-100/80 text-sm sm:text-base leading-relaxed mb-5">
+        This snowy love letter is locked until the exact day of Christmas so the surprise stays fresh.
+      </p>
+
+      <div id="lock-countdown" class="grid grid-cols-4 gap-2 mb-6">
+        <div class="rounded-2xl bg-white/10 border border-amber-200/20 py-3 px-2">
+          <div id="cd-days" class="font-display text-xl sm:text-2xl font-bold text-amber-200">00</div>
+          <div class="text-[10px] uppercase tracking-wider text-amber-100/70">Days</div>
+        </div>
+        <div class="rounded-2xl bg-white/10 border border-amber-200/20 py-3 px-2">
+          <div id="cd-hours" class="font-display text-xl sm:text-2xl font-bold text-amber-200">00</div>
+          <div class="text-[10px] uppercase tracking-wider text-amber-100/70">Hours</div>
+        </div>
+        <div class="rounded-2xl bg-white/10 border border-amber-200/20 py-3 px-2">
+          <div id="cd-mins" class="font-display text-xl sm:text-2xl font-bold text-amber-200">00</div>
+          <div class="text-[10px] uppercase tracking-wider text-amber-100/70">Mins</div>
+        </div>
+        <div class="rounded-2xl bg-white/10 border border-amber-200/20 py-3 px-2">
+          <div id="cd-secs" class="font-display text-xl sm:text-2xl font-bold text-rose-300">00</div>
+          <div class="text-[10px] uppercase tracking-wider text-amber-100/70">Secs</div>
+        </div>
+      </div>
+
+      <p id="lock-date-now" class="text-xs text-amber-200/70 mb-5"></p>
+
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-lock-customize" class="glass-panel rounded-2xl px-4 py-2.5 text-xs sm:text-sm font-medium text-amber-200 hover:border-amber-300/60">
+          Schedule / Preview Settings
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Welcome Overlay -->
+  <div id="welcome-modal" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-8 text-center relative overflow-hidden">
+      <div class="text-3xl mb-2">🎄✨</div>
+      <p class="text-xs uppercase tracking-[0.25em] text-amber-300/90 mb-1">A Holiday Quest</p>
+      <h2 id="welcome-title" class="font-display text-2xl sm:text-3xl font-bold text-amber-100 mb-3">
+        For You, This Christmas
+      </h2>
+      <p class="font-letter italic text-amber-100/85 text-base leading-relaxed mb-6">
+        Walk through the snowy clearing, visit all 4 glowing gift lanterns to unlock special notes, and open the final Christmas letter waiting by the shrine.
+      </p>
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button id="btn-start" class="btn-holiday rounded-2xl px-6 py-3 font-semibold text-amber-50 flex-1">
+          Enter the Garden
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Checkpoint Dialogue Card -->
+  <div id="dialogue-modal" class="fixed inset-0 z-30 hidden items-end sm:items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[2px]">
+    <div class="glass-panel rounded-3xl max-w-lg w-full p-6 sm:p-7 relative">
+      <div class="flex items-center justify-between gap-3 mb-3">
+        <div class="flex items-center gap-2.5">
+          <span id="dialogue-emoji" class="text-2xl">🎁</span>
+          <div>
+            <p class="text-[11px] uppercase tracking-widest text-amber-300/80" id="dialogue-tag">Lantern Note</p>
+            <h3 id="dialogue-title" class="font-display text-xl font-bold text-amber-100">Gift Title</h3>
+          </div>
+        </div>
+        <button id="btn-close-dialogue" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-amber-100 flex items-center justify-center">✕</button>
+      </div>
+      <p id="dialogue-body" class="font-letter text-lg leading-relaxed text-amber-50/95 mb-6"></p>
+      <div class="flex items-center justify-between gap-3">
+        <span id="dialogue-progress" class="text-xs text-amber-200/75">Collected 1 / 4</span>
+        <button id="btn-dialogue-continue" class="btn-gold rounded-xl px-5 py-2.5 text-sm font-bold">
+          Keep Exploring
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Final Christmas Letter Modal -->
+  <div id="letter-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl max-w-xl w-full max-h-[88vh] flex flex-col overflow-hidden border-amber-300/40">
+      <div class="px-6 py-5 border-b border-amber-200/15 flex items-center justify-between">
+        <div>
+          <p class="text-xs uppercase tracking-[0.22em] text-amber-300/85">Christmas Eve Confession</p>
+          <h3 id="letter-heading" class="font-display text-2xl font-bold text-amber-100">Dear Crush,</h3>
+        </div>
+        <button id="btn-close-letter" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-amber-100 flex items-center justify-center">✕</button>
+      </div>
+
+      <div id="letter-locked-banner" class="hidden mx-6 mt-5 rounded-2xl bg-amber-400/15 border border-amber-300/35 px-4 py-3 text-xs sm:text-sm text-amber-100">
+        Tip: You can read this early, or collect all <strong class="text-amber-300">4 gifts</strong> in the clearing to complete the snow-heart ritual first!
+      </div>
+
+      <div class="p-6 sm:p-7 overflow-y-auto custom-scroll space-y-4">
+        <p id="letter-body" class="font-letter text-lg sm:text-xl leading-relaxed text-amber-50 whitespace-pre-line"></p>
+        <div class="pt-4 border-t border-amber-200/15 flex items-end justify-between">
+          <span class="text-2xl text-rose-400">♥</span>
+          <div class="text-right">
+            <p class="font-letter italic text-amber-200/80 text-sm">With all my warmth,</p>
+            <p id="letter-signoff" class="font-display text-lg font-bold text-amber-200">Secret Admirer</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-4 bg-black/25 border-t border-amber-200/15 flex flex-wrap gap-2.5 justify-end">
+        <button id="btn-copy-link" class="glass-panel rounded-xl px-4 py-2 text-xs sm:text-sm font-medium text-amber-100 hover:border-amber-300/60">
+          Copy Shareable Link
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Customize Letter Modal -->
+  <div id="customize-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-amber-200/15 flex items-center justify-between">
+        <div>
+          <h3 class="font-display text-xl font-bold text-amber-100">Customize Your Love Letter</h3>
+          <p class="text-xs text-amber-200/75">Changes save automatically to your browser & shareable link.</p>
+        </div>
+        <button id="btn-close-customize" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-amber-100 flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto custom-scroll space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <label class="block">
+            <span class="text-xs uppercase tracking-wider text-amber-200/80">Crush's Name</span>
+            <input id="input-crush" type="text" class="mt-1.5 w-full rounded-xl bg-white/10 border border-amber-200/25 px-3.5 py-2.5 text-sm text-amber-50 focus:outline-none focus:border-amber-300" placeholder="e.g. Maya" />
+          </label>
+          <label class="block">
+            <span class="text-xs uppercase tracking-wider text-amber-200/80">Your Name</span>
+            <input id="input-sender" type="text" class="mt-1.5 w-full rounded-xl bg-white/10 border border-amber-200/25 px-3.5 py-2.5 text-sm text-amber-50 focus:outline-none focus:border-amber-300" placeholder="e.g. Leo" />
+          </label>
+        </div>
+
+        <div class="space-y-3">
+          <p class="text-xs uppercase tracking-wider text-amber-200/80">4 Checkpoint Notes</p>
+          <div id="custom-notes-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <label class="block">
+          <span class="text-xs uppercase tracking-wider text-amber-200/80">Final Christmas Letter</span>
+          <textarea id="input-final-letter" rows="5" class="mt-1.5 w-full rounded-xl bg-white/10 border border-amber-200/25 px-3.5 py-2.5 text-sm font-letter text-amber-50 focus:outline-none focus:border-amber-300"></textarea>
+        </label>
+        <div class="rounded-2xl bg-white/5 border border-amber-200/20 p-4 space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs uppercase tracking-wider text-amber-200/90 font-semibold">Date-Lock Schedule</p>
+              <p class="text-xs text-amber-100/70">Restrict opening to an exact calendar day.</p>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-amber-100 cursor-pointer">
+              <input id="input-lock-enabled" type="checkbox" class="rounded accent-rose-400" />
+              <span>Enable Lock</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="block">
+              <span class="text-[11px] uppercase tracking-wider text-amber-200/75">Exact Day (MM-DD)</span>
+              <input id="input-lock-day" type="text" maxlength="5" placeholder="12-25" class="mt-1 w-full rounded-xl bg-white/10 border border-amber-200/25 px-3 py-2 text-sm text-amber-50 focus:outline-none focus:border-amber-300" />
+            </label>
+            <label class="block">
+              <span class="text-[11px] uppercase tracking-wider text-amber-200/75">Rule Mode</span>
+              <select id="input-lock-mode" class="mt-1 w-full rounded-xl bg-slate-900 border border-amber-200/25 px-3 py-2 text-sm text-amber-50 focus:outline-none focus:border-amber-300">
+                <option value="exact">Exact day only (Dec 25 only)</option>
+                <option value="onward">Dec 25 onward</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-4 bg-black/25 border-t border-amber-200/15 flex items-center justify-between gap-3">
+        <button id="btn-reset-defaults" class="text-xs text-amber-200/70 hover:text-amber-100 underline">
+          Reset Defaults
+        </button>
+        <div class="flex gap-2.5">
+          <button id="btn-save-copy" class="glass-panel rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium text-amber-100">
+            Save & Copy Link
+          </button>
+          <button id="btn-save-letter" class="btn-holiday rounded-xl px-5 py-2.5 text-xs sm:text-sm font-semibold text-amber-50">
+            Save Changes
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  
+  <!-- What's New & Interactive Feature Showcase Modal -->
+  <div id="whats-new-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden border-amber-300/40">
+      <div class="px-6 py-4 border-b border-amber-200/15 flex items-center justify-between gap-3">
+        <div>
+          <p class="text-[11px] uppercase tracking-[0.22em] text-amber-300/85">Enchanted Release Notes</p>
+          <h3 class="font-display text-xl sm:text-2xl font-bold text-amber-100">Some Features</h3>
+        </div>
+        <button id="btn-close-whats-new" type="button" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-amber-100 flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="p-5 sm:p-6 overflow-y-auto custom-scroll space-y-3 text-sm">
+        <div class="rounded-2xl bg-white/5 border border-amber-200/15 p-3.5 flex items-start justify-between gap-3">
+          <div>
+            <p class="font-semibold text-amber-200">Wish Lantern Release</p>
+            <p class="text-xs text-amber-100/80 mt-0.5">Opening any gift releases a glowing golden/rose sky lantern; opening the final shrine launches 4 lanterns.</p>
+          </div>
+          <button type="button" data-demo="lanterns" class="demo-fx-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold bg-amber-300/20 hover:bg-amber-300/30 text-amber-200 border border-amber-300/30">Launch</button>
+        </div>
+
+        <div class="rounded-2xl bg-white/5 border border-amber-200/15 p-3.5 flex items-start justify-between gap-3">
+          <div>
+            <p class="font-semibold text-amber-200">Sparkle Walking Trail</p>
+            <p class="text-xs text-amber-100/80 mt-0.5">Tiny golden and rose octahedron sparkles trail behind your character as you walk in the snow.</p>
+          </div>
+          <button type="button" data-demo="trail" class="demo-fx-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold bg-amber-300/20 hover:bg-amber-300/30 text-amber-200 border border-amber-300/30">Burst</button>
+        </div>
+
+        <div class="rounded-2xl bg-white/5 border border-amber-200/15 p-3.5 flex items-start justify-between gap-3">
+          <div>
+            <p class="font-semibold text-amber-200">Checkpoint &ldquo;Unwrap&rdquo; Light Beam</p>
+            <p class="text-xs text-amber-100/80 mt-0.5">Tapping a gift box or shrine fires an upward golden/rose light beam and sparkle burst before the note opens.</p>
+          </div>
+          <button type="button" data-demo="beam" class="demo-fx-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold bg-amber-300/20 hover:bg-amber-300/30 text-amber-200 border border-amber-300/30">Beam</button>
+        </div>
+
+        <div class="rounded-2xl bg-white/5 border border-amber-200/15 p-3.5 flex items-start justify-between gap-3">
+          <div>
+            <p class="font-semibold text-amber-200">4-Gift Grand Finale</p>
+            <p class="text-xs text-amber-100/80 mt-0.5">Collecting the 4th gift triggers a heart-shaped firework burst, 6 wish lanterns, and a 6-star shower.</p>
+          </div>
+          <button type="button" data-demo="finale" class="demo-fx-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold bg-rose-400/25 hover:bg-rose-400/35 text-rose-200 border border-rose-300/35">Finale</button>
+        </div>
+
+        <div class="rounded-2xl bg-white/5 border border-amber-200/15 p-3.5 flex items-start justify-between gap-3">
+          <div>
+            <p class="font-semibold text-amber-200">Playful Puppy &amp; Snowballs</p>
+            <p class="text-xs text-amber-100/80 mt-0.5">Tapping the puppy triggers a 720&deg; spin-jump with sparkles &amp; a lantern; snowballs burst into icy glitter on the fence.</p>
+          </div>
+          <button type="button" data-demo="puppy" class="demo-fx-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold bg-amber-300/20 hover:bg-amber-300/30 text-amber-200 border border-amber-300/30">Spin Puppy</button>
+        </div>
+
+        <div class="rounded-2xl bg-white/5 border border-amber-200/15 p-3.5 flex items-start justify-between gap-3">
+          <div>
+            <p class="font-semibold text-amber-200">Snow-Glow Ground Ripples</p>
+            <p class="text-xs text-amber-100/80 mt-0.5">Tapping the snow expands a delicate double-ring golden/rose ripple beneath your tap point.</p>
+          </div>
+          <button type="button" data-demo="ripple" class="demo-fx-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold bg-amber-300/20 hover:bg-amber-300/30 text-amber-200 border border-amber-300/30">Ripple</button>
+        </div>
+
+        <div class="rounded-2xl bg-white/5 border border-amber-200/15 p-3.5 flex items-start justify-between gap-3">
+          <div>
+            <p class="font-semibold text-amber-200">Aurora Color Shift</p>
+            <p class="text-xs text-amber-100/80 mt-0.5">Smoothly shifts the sky aurora from icy mint/cyan (0/4) toward warm rose-gold (4/4) as gifts are found.</p>
+          </div>
+          <button type="button" data-demo="aurora" class="demo-fx-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold bg-amber-300/20 hover:bg-amber-300/30 text-amber-200 border border-amber-300/30">Cycle Shift</button>
+        </div>
+
+        <div class="rounded-2xl bg-white/5 border border-amber-200/15 p-3.5 flex items-start justify-between gap-3">
+          <div>
+            <p class="font-semibold text-amber-200">Parallax Moon &amp; Floating Halo</p>
+            <p class="text-xs text-amber-100/80 mt-0.5">Layered additive moon halos drift subtly with camera orbit and pulse gently in the night sky.</p>
+          </div>
+          <button type="button" data-demo="moon" class="demo-fx-btn shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold bg-amber-300/20 hover:bg-amber-300/30 text-amber-200 border border-amber-300/30">Pulse Moon</button>
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 bg-black/25 border-t border-amber-200/15 flex items-center justify-between">
+        <span class="text-xs text-amber-200/70">Tip: Click any &ldquo;Launch / Burst&rdquo; button to preview in-scene.</span>
+        <button id="btn-whats-new-done" type="button" class="btn-gold rounded-xl px-4 py-2 text-xs sm:text-sm font-bold">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
